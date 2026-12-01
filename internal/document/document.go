@@ -76,18 +76,27 @@ func Render(template, name, command string) Rendered {
 }
 
 // Substitute returns template with every `<name>` and `<command>` replaced. A
-// command line's values are shell-quoted; a prose line's are left plain, because
-// the reader copies a command line and runs it, while prose is read.
+// command line's values — including any line inside a fenced or 4-space
+// indented code block — are shell-quoted; a prose line's are left plain,
+// because the reader copies a command line and runs it, while prose is read.
 func Substitute(template, name, command string) string {
+	spans := codeFenceSpans(template)
 	lines := strings.Split(template, "\n")
+	offset := 0
 	for i, line := range lines {
-		lines[i] = substituteLine(line, name, command)
+		inCodeBlock := inCodeFence(spans, offset) || isIndentedCodeLine(line)
+		lines[i] = substituteLine(line, name, command, inCodeBlock)
+		offset += len(line) + 1
 	}
 	return strings.Join(lines, "\n")
 }
 
-func substituteLine(line, name, command string) string {
-	quoted := isCommandLine(line)
+func isIndentedCodeLine(line string) bool {
+	return strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+}
+
+func substituteLine(line, name, command string, inCodeBlock bool) string {
+	quoted := inCodeBlock || isCommandLine(line)
 	var out strings.Builder
 	at := 0
 	inSpan := false
@@ -532,11 +541,13 @@ func FrontmatterName(document string) string {
 		return ""
 	}
 	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, nameKey) {
+		if len(line) == 0 || line[0] == ' ' || line[0] == '\t' {
 			continue
 		}
-		value := strings.TrimSpace(trimmed[len(nameKey):])
+		if !strings.HasPrefix(line, nameKey) {
+			continue
+		}
+		value := strings.TrimSpace(line[len(nameKey):])
 		if len(value) >= 2 {
 			if strings.HasPrefix(value, `"`) && strings.HasSuffix(value, `"`) {
 				return value[1 : len(value)-1]
@@ -554,11 +565,11 @@ func FrontmatterName(document string) string {
 // whether it opens one: from the opening `---` to the next `---`. A block the
 // closing `---` never ends is no frontmatter.
 func frontmatterLines(document string) ([]string, bool) {
-	if !strings.HasPrefix(document, frontmatter) {
-		return nil, false
-	}
 	firstEnd := findNewline(document, 0)
 	if firstEnd < 0 {
+		return nil, false
+	}
+	if strings.TrimSpace(document[:firstEnd]) != frontmatter {
 		return nil, false
 	}
 	n := len(document)

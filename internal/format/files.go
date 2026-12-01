@@ -69,7 +69,11 @@ func writeText(path, text string, mode os.FileMode, follow bool) error {
 			target = resolved
 		}
 	}
-	if info, err := os.Stat(target); err == nil && info.Mode().IsRegular() {
+	stat := os.Lstat
+	if follow {
+		stat = os.Stat
+	}
+	if info, err := stat(target); err == nil && info.Mode().IsRegular() {
 		mode = info.Mode().Perm()
 	}
 	dir := filepath.Dir(target)
