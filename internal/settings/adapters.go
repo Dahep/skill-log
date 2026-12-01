@@ -57,7 +57,11 @@ func HasAdapter(names []string, want string) bool {
 }
 
 func openCodeDBPath() string {
-	return EnvOrEmpty("HOME") + openCodeDBRelative
+	home := EnvOrEmpty("HOME")
+	if home == "" {
+		return ""
+	}
+	return home + openCodeDBRelative
 }
 
 // renderModel turns an opencode model value into `provider/id`. A value that is

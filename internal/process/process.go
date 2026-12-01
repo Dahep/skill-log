@@ -4,6 +4,7 @@ package process
 import (
 	"bytes"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -17,9 +18,16 @@ type Result struct {
 // Run executes name with args in dir and captures both streams. An empty dir
 // means the process's own working directory. A command that cannot start is -1.
 func Run(dir, name string, args ...string) Result {
+	return run(dir, nil, name, args...)
+}
+
+func run(dir string, extraEnv []string, name string, args ...string) Result {
 	cmd := exec.Command(name, args...)
 	if dir != "" {
 		cmd.Dir = dir
+	}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -65,9 +73,10 @@ type GitResult struct {
 }
 
 // Git runs git with args in dir and classifies the outcome. The caller reads
-// Cause and Out; it never decodes Stderr.
+// Cause and Out; it never decodes Stderr. LC_ALL=C keeps git's messages
+// unlocalized so stderr classification is locale-independent.
 func Git(dir string, args ...string) GitResult {
-	result := Run(dir, "git", args...)
+	result := run(dir, []string{"LC_ALL=C"}, "git", args...)
 	out := GitResult{
 		Out:    strings.TrimSpace(result.Stdout),
 		Status: result.Status,

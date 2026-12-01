@@ -27,11 +27,11 @@ type Template struct {
 // ResolveDir returns the effective template directory: flag, environment, user
 // directory.
 func ResolveDir(flag string) string {
-	if strings.TrimSpace(flag) != "" {
-		return strings.TrimSpace(flag)
+	if dir := strings.TrimSpace(flag); dir != "" {
+		return settings.ExpandHome(dir)
 	}
-	if env := settings.EnvOrEmpty("SKILL_LOG_TEMPLATE_DIR"); strings.TrimSpace(env) != "" {
-		return strings.TrimSpace(env)
+	if env := strings.TrimSpace(settings.EnvOrEmpty("SKILL_LOG_TEMPLATE_DIR")); env != "" {
+		return settings.ExpandHome(env)
 	}
 	return settings.TemplatesDir()
 }
@@ -86,12 +86,16 @@ func LoadValidated(name, templateDir string) (Template, error) {
 // SeededPath is where the seeded-from record for name lives: under the state
 // directory, never under the user config dir.
 func SeededPath(name string) string {
-	return format.JoinPath(format.JoinPath(settings.StateDir(), seededDirName), name)
+	state := settings.StateDir()
+	if state == "" {
+		return ""
+	}
+	return format.JoinPath(format.JoinPath(state, seededDirName), name)
 }
 
 func readSeeded(name string) string {
 	path := SeededPath(name)
-	if !format.IsRegularFile(path) {
+	if path == "" || !format.IsRegularFile(path) {
 		return ""
 	}
 	text, err := format.ReadText(path)
@@ -102,7 +106,11 @@ func readSeeded(name string) string {
 }
 
 func WriteSeeded(name, hashValue string) error {
-	dir := format.JoinPath(settings.StateDir(), seededDirName)
+	state := settings.StateDir()
+	if state == "" {
+		return errors.New("cannot resolve state directory: HOME and XDG_STATE_HOME are unset")
+	}
+	dir := format.JoinPath(state, seededDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -111,12 +119,18 @@ func WriteSeeded(name, hashValue string) error {
 
 func ClearSeeded(name string) {
 	path := SeededPath(name)
-	if format.IsRegularFile(path) {
+	if path != "" && format.IsRegularFile(path) {
 		_ = os.Remove(path)
 	}
 }
 
 func ResolvedCommand() string {
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		if real := format.ResolvePath(exe); real != "" {
+			return real
+		}
+		return exe
+	}
 	program := os.Args[0]
 	if !strings.Contains(program, "/") {
 		program = findInPath(program)

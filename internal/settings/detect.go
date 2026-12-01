@@ -146,7 +146,11 @@ func t3Home() string {
 	if home := EnvOrEmpty("T3CODE_HOME"); home != "" {
 		return home
 	}
-	return EnvOrEmpty("HOME") + "/.t3"
+	home := EnvOrEmpty("HOME")
+	if home == "" {
+		return ""
+	}
+	return home + "/.t3"
 }
 
 // T3Project is the T3 project grouping of a worktree: the first path segment
@@ -155,7 +159,11 @@ func T3Project(worktree string) string {
 	if worktree == "" {
 		return ""
 	}
-	prefix := t3Home() + "/worktrees/"
+	home := t3Home()
+	if home == "" {
+		return ""
+	}
+	prefix := home + "/worktrees/"
 	if !strings.HasPrefix(worktree, prefix) {
 		return ""
 	}
