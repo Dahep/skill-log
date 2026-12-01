@@ -144,24 +144,36 @@ func (s *Store) Rows(filters Filters) ([]Invocation, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []Invocation
 	for rows.Next() {
 		invocation, err := scanInvocation(rows)
 		if err != nil {
+			rows.Close()
 			return nil, err
 		}
 		if invocation == nil {
 			continue
 		}
-		problems, err := problemsFor(s.db, invocation.ID)
-		if err != nil {
-			return nil, err
-		}
-		invocation.Problems = problems
 		out = append(out, *invocation)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	problemsByID, err := problemsForAll(s.db, out)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Problems = problemsByID[out[i].ID]
+	}
+	return out, nil
 }
 
 type scanner interface {
@@ -187,13 +199,13 @@ func scanInvocation(row scanner) (*Invocation, error) {
 	return &invocation, nil
 }
 
-// queryer is the read half both a store handle and a transaction carry, so one
-// problems query serves a plain read and a read inside a write transaction.
-type queryer interface {
+// querier is the read half both a store handle and a transaction carry, so one
+// query helper serves a plain read and a read inside a write transaction.
+type querier interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-func problemsFor(q queryer, id int64) ([]string, error) {
+func problemsFor(q querier, id int64) ([]string, error) {
 	rows, err := q.Query(
 		"SELECT problem FROM problems WHERE invocation_id = ? ORDER BY ordinal", id,
 	)
@@ -210,6 +222,49 @@ func problemsFor(q queryer, id int64) ([]string, error) {
 		problems = append(problems, format.Sanitize(problem))
 	}
 	return problems, rows.Err()
+}
+
+const problemBatchSize = 900
+
+func problemsForAll(q querier, invocations []Invocation) (map[int64][]string, error) {
+	byID := make(map[int64][]string, len(invocations))
+	for start := 0; start < len(invocations); start += problemBatchSize {
+		end := start + problemBatchSize
+		if end > len(invocations) {
+			end = len(invocations)
+		}
+		batch := invocations[start:end]
+		placeholders := make([]string, len(batch))
+		args := make([]any, len(batch))
+		for i, inv := range batch {
+			placeholders[i] = "?"
+			args[i] = inv.ID
+		}
+		query := "SELECT invocation_id, problem FROM problems" +
+			" WHERE invocation_id IN (" + strings.Join(placeholders, ", ") + ")" +
+			" ORDER BY invocation_id, ordinal"
+		rows, err := q.Query(query, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			var problem string
+			if err := rows.Scan(&id, &problem); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			byID[id] = append(byID[id], format.Sanitize(problem))
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return byID, nil
 }
 
 // GroupCount is one line of the stats table: a group's key and its four counts.

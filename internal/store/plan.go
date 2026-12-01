@@ -1,10 +1,6 @@
 package store
 
-import (
-	"database/sql"
-
-	"github.com/Dahep/skill-log/internal/marker"
-)
+import "github.com/Dahep/skill-log/internal/marker"
 
 // The skip reasons resolve-merged reports: the --json skipped[].reason and the
 // human note carry the same value.
@@ -106,10 +102,6 @@ func plan(located []Located, rows []resolutionRow, localHost string) MergedResul
 		})
 	}
 	return result
-}
-
-type querier interface {
-	Query(query string, args ...any) (*sql.Rows, error)
 }
 
 func readResolutionRows(q querier) ([]resolutionRow, error) {
