@@ -7,7 +7,7 @@ func subcommandHelp(sub string) string {
 	case "audit":
 		return "skills audit — classify every skill's usage-log block\n" +
 			"\nusage:\n" +
-			"  skill-log skills audit --dir <dir> [--json] [--dry-run]\n" +
+			"  skill-log skills audit --dir <dir> [--template-dir <dir>] [--json] [--dry-run]\n" +
 			"\n" +
 			"One line per skill, and exit 1 on any state but ok or\n" +
 			"vendored. Read-only: it writes nothing, not even a state\n" +
@@ -24,7 +24,7 @@ func subcommandHelp(sub string) string {
 	case "adopt":
 		return "skills adopt — make a repo's skills conform\n" +
 			"\nusage:\n" +
-			"  skill-log skills adopt --dir <dir> [--force] [--dry-run] [--json]\n" +
+			"  skill-log skills adopt --dir <dir> [--template-dir <dir>] [--force] [--dry-run] [--json]\n" +
 			"\n" +
 			"Appends a fenced block where there is none, rewrites a block\n" +
 			"whose content is an older render, and rewrites a hand-edited\n" +

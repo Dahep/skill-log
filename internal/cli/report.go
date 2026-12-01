@@ -540,29 +540,32 @@ func handleReport(args []string) Outcome {
 		)
 	}
 
-	slugSource := options.slug
-	if slugSource == "" {
-		branch := settings.GitBranch(root)
-		// A detached HEAD is called `HEAD`, which is not a branch name.
-		if branch == "HEAD" || branch == "" {
+	artifact := format.IsDir(filepath.Join(root, filepath.FromSlash(reportDir)))
+	var relative, path string
+	if artifact {
+		slugSource := options.slug
+		if slugSource == "" {
+			branch := settings.GitBranch(root)
+			// A detached HEAD is called `HEAD`, which is not a branch name.
+			if branch == "HEAD" || branch == "" {
+				return Fail(
+					"cannot name the report file (detached HEAD?); pass --slug",
+					ExitFailure,
+				)
+			}
+			slugSource = branch
+		}
+		slug := branchSlug(slugSource)
+		if slug == "" {
 			return Fail(
 				"cannot name the report file (detached HEAD?); pass --slug",
 				ExitFailure,
 			)
 		}
-		slugSource = branch
-	}
-	slug := branchSlug(slugSource)
-	if slug == "" {
-		return Fail(
-			"cannot name the report file (detached HEAD?); pass --slug",
-			ExitFailure,
-		)
-	}
 
-	relative := reportDir + "/" + slug + ".md"
-	path := filepath.Join(root, filepath.FromSlash(relative))
-	artifact := format.IsDir(filepath.Join(root, filepath.FromSlash(reportDir)))
+		relative = reportDir + "/" + slug + ".md"
+		path = filepath.Join(root, filepath.FromSlash(relative))
+	}
 	storePath := settings.ResolveDB(options.db)
 
 	// Every ownership decision needs this machine's spelling: without it a

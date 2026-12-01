@@ -21,10 +21,11 @@ func usageOutcome(err error) Outcome {
 }
 
 type flagDescriptor struct {
-	name string
-	what string
-	set  func(string) error
-	eq   bool
+	name       string
+	what       string
+	help       string
+	defaultVal string
+	set        func(string) error
 }
 
 type flagSet struct {
@@ -35,10 +36,6 @@ type flagSet struct {
 
 func (s *flagSet) value(name, what string, set func(string) error) {
 	s.descriptors = append(s.descriptors, flagDescriptor{name: name, what: what, set: set})
-}
-
-func (s *flagSet) valueEquals(name, what string, set func(string) error) {
-	s.descriptors = append(s.descriptors, flagDescriptor{name: name, what: what, set: set, eq: true})
 }
 
 func (s *flagSet) switchFlag(name string, set func() error) {
@@ -105,7 +102,7 @@ func (s *flagSet) lookup(arg string) (flagDescriptor, bool) {
 
 func (s *flagSet) lookupPrefix(arg string) (flagDescriptor, bool) {
 	for _, descriptor := range s.descriptors {
-		if descriptor.eq && strings.HasPrefix(arg, descriptor.name+"=") {
+		if strings.HasPrefix(arg, descriptor.name+"=") {
 			return descriptor, true
 		}
 	}

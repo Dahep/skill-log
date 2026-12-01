@@ -565,7 +565,7 @@ git -C "$REPO6" commit -q -m "a hand-edited report"
 )
 check_contains "a malformed report line is reported with its file" \
     "$(cat "$SCRATCH/hand.err")" \
-    "skill-log: not a Skill-log-Fix marker (machine#row): .skill-log/reports/bad.md: not-a-marker"
+    "skill-log: not a report marker (machine#row): .skill-log/reports/bad.md: not-a-marker"
 check "the good line in the same report still resolves" \
     "$(sqlite3 "$DB6" "select fix <> '' from invocations where id = 3")" "1"
 

@@ -152,6 +152,9 @@ func showEmptyMessage(filters store.Filters) string {
 	if filters.Run != "" {
 		parts = append(parts, "--run "+format.Sanitize(filters.Run))
 	}
+	if filters.Unresolved {
+		parts = append(parts, "--unresolved")
+	}
 	if len(parts) == 0 {
 		return "no invocations logged yet"
 	}

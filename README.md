@@ -93,9 +93,9 @@ neither a toolchain nor a system SQLite.
 | Command | Purpose |
 | --- | --- |
 | `add` | Record one invocation and zero or more problems. |
-| `harvest` | Derive invocations and tool errors from the harness's own store, read-only. |
+| `harvest` | Derive invocations and tool errors from the harness's own store, read-only (specified in `SPEC.md`; tracked for `go/1.0` in #48, #49, #51, #52). |
 | `show` | Recent rows, their problems, and the cuts: skill, machine, harness, repo, run, unresolved, last. |
-| `errors` | The tool-failure corpus, per row or grouped by signature, tool, attribution, skill or session. |
+| `errors` | The tool-failure corpus, per row or grouped by signature, tool, attribution, skill or session (specified in `SPEC.md`; tracked for `go/1.0` in #48, #49, #51, #52). |
 | `stats` | Invocation, problem and resolved counts, and problems per invocation, per cut (`--by`). |
 | `resolve` | Stamp one local row with the commit that fixed it, by hand. |
 | `report` | Name the rows a change fixes: the committed report file, or the trailer in a repo without one. |
@@ -106,8 +106,9 @@ neither a toolchain nor a system SQLite.
 | `setup` | Provision the store, the post-merge hook, the report directory and the bundled skills; `--check` verifies. |
 | `--version` | Print the release version. |
 
-Every verb in the specification is in the binary; [SPEC.md](SPEC.md) §5 is the
-contract each one meets.
+[SPEC.md](SPEC.md) §5 is the contract each verb meets; `harvest` and `errors`
+are specified there and tracked for `go/1.0` (#48, #49, #51, #52) rather than
+shipped in the binary yet.
 
 Exit codes: `0` success or nothing to do, `1` operational failure, `2` usage.
 JSON goes to stdout; one-line diagnostics go to stderr; no tracebacks.

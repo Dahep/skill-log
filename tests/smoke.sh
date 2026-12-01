@@ -61,7 +61,7 @@ check "plain: --help exits 0" "$code" "0"
 check "plain: --help prints the usage on stdout" \
     "$(grep -c '^usage:' "$SCRATCH/plain.out")" "1"
 check "plain: --help prints copy-pasteable examples" \
-    "$(count_examples "$SCRATCH/plain.out")" "2"
+    "$(count_examples "$SCRATCH/plain.out")" "6"
 check "plain: --help prints nothing on stderr" \
     "$(wc -c < "$SCRATCH/plain.err" | tr -d ' ')" "0"
 
@@ -84,7 +84,7 @@ check "plain: no arguments keeps stdout empty" \
 check "plain: no arguments prints the usage" \
     "$(grep -c '^usage:' "$SCRATCH/plain.err")" "1"
 check "plain: no arguments prints examples" \
-    "$(count_examples "$SCRATCH/plain.err")" "2"
+    "$(count_examples "$SCRATCH/plain.err")" "6"
 
 code="$(run_plain not-a-verb)"
 check "plain: an unknown verb exits 2" "$code" "2"
@@ -93,7 +93,7 @@ check "plain: an unknown verb keeps stdout empty" \
 check "plain: an unknown verb prints exactly one stderr line" \
     "$(wc -l < "$SCRATCH/plain.err" | tr -d ' ')" "1"
 check "plain: an unknown verb names the verb" \
-    "$(grep -c '^skill-log: unknown verb: not-a-verb$' "$SCRATCH/plain.err")" "1"
+    "$(grep -c "^skill-log: unknown verb: not-a-verb (run 'skill-log --help' for available verbs)$" "$SCRATCH/plain.err")" "1"
 
 # -------------------------------------------------------- static link proof
 

@@ -9,6 +9,7 @@ import (
 	"github.com/Dahep/skill-log/internal/assets"
 	"github.com/Dahep/skill-log/internal/document"
 	"github.com/Dahep/skill-log/internal/format"
+	"github.com/Dahep/skill-log/internal/settings"
 	templatepkg "github.com/Dahep/skill-log/internal/template"
 )
 
@@ -44,11 +45,11 @@ func skillsVerb() Verb {
 		Summary: "audit and adopt a skills directory and manage the usage-log templates",
 		Usage: "skill-log skills <subcommand> [options]\n" +
 			"\n" +
-			"  skill-log skills audit --dir <dir> [--json] [--dry-run]\n" +
-			"  skill-log skills adopt --dir <dir> [--force] [--dry-run] [--json]\n" +
+			"  skill-log skills audit --dir <dir> [--template-dir <dir>] [--json] [--dry-run]\n" +
+			"  skill-log skills adopt --dir <dir> [--template-dir <dir>] [--force] [--dry-run] [--json]\n" +
 			"  skill-log skills template show [--json] [--template-dir <dir>]\n" +
-			"  skill-log skills template seed [--force] [--dry-run]\n" +
-			"  skill-log skills template reset [--force] [--dry-run]",
+			"  skill-log skills template seed [--force] [--dry-run] [--json]\n" +
+			"  skill-log skills template reset [--force] [--dry-run] [--json]",
 		Examples: []string{
 			"skill-log skills audit --dir .agents/skills",
 			"skill-log skills adopt --dir .agents/skills",
@@ -94,32 +95,48 @@ func skillsFlags(options *skillsOptions) *flagSet {
 	return flags
 }
 
+func skillsSubcommandFlags(sub string, options *skillsOptions) (*flagSet, bool) {
+	flags := &flagSet{positional: true}
+	switch sub {
+	case "audit":
+		flags.value("--dir", "a path", func(value string) error { options.dir = value; return nil })
+		flags.value("--template-dir", "a path", func(value string) error { options.templateDir = value; return nil })
+		flags.switchFlag("--json", func() error { options.json = true; return nil })
+		flags.switchFlag("--dry-run", func() error { options.dryRun = true; return nil })
+	case "adopt":
+		flags.value("--dir", "a path", func(value string) error { options.dir = value; return nil })
+		flags.value("--template-dir", "a path", func(value string) error { options.templateDir = value; return nil })
+		flags.switchFlag("--force", func() error { options.force = true; return nil })
+		flags.switchFlag("--dry-run", func() error { options.dryRun = true; return nil })
+		flags.switchFlag("--json", func() error { options.json = true; return nil })
+	case "template show":
+		flags.value("--template-dir", "a path", func(value string) error { options.templateDir = value; return nil })
+		flags.switchFlag("--json", func() error { options.json = true; return nil })
+	case "template seed", "template reset":
+		flags.switchFlag("--force", func() error { options.force = true; return nil })
+		flags.switchFlag("--dry-run", func() error { options.dryRun = true; return nil })
+		flags.switchFlag("--json", func() error { options.json = true; return nil })
+	default:
+		return nil, false
+	}
+	return flags, true
+}
+
 // parseSkillsOptions reads `skills`'s subcommand and its flags: the first
 // positional is the subcommand, `template` takes a second positional.
 func parseSkillsOptions(args []string) (skillsOptions, error) {
 	var options skillsOptions
 	var positionals []string
-	flags := skillsFlags(&options)
-	flags.positional = true
-	flags.switchFlag("--json", func() error { options.json = true; return nil })
-	flags.switchFlag("--dry-run", func() error { options.dryRun = true; return nil })
-	flags.switchFlag("--force", func() error { options.force = true; return nil })
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if _, ok := flags.lookup(arg); ok {
+		if skillsFlagValue(arg) {
 			i++
 			continue
 		}
-		if flags.switches[arg] != nil {
-			continue
-		}
-		if strings.HasPrefix(arg, "--") {
+		if strings.HasPrefix(arg, "-") {
 			continue
 		}
 		positionals = append(positionals, arg)
-	}
-	if err := flags.parse(args); err != nil {
-		return options, err
 	}
 
 	if len(positionals) == 0 {
@@ -130,9 +147,20 @@ func parseSkillsOptions(args []string) (skillsOptions, error) {
 		if len(positionals) < 2 {
 			return options, usageError{"skills template needs a subcommand (show, seed, reset)"}
 		}
+		if len(positionals) > 2 {
+			return options, usageError{"skills template " + positionals[1] + " takes no subcommand"}
+		}
 		options.sub = "template " + positionals[1]
 	} else if len(positionals) > 1 {
 		return options, usageError{"skills " + options.sub + " takes no subcommand"}
+	}
+
+	flags, ok := skillsSubcommandFlags(options.sub, &options)
+	if !ok {
+		return options, usageError{"unknown subcommand: " + options.sub}
+	}
+	if err := flags.parse(args); err != nil {
+		return options, err
 	}
 	return options, nil
 }
@@ -162,10 +190,10 @@ func isSkillDir(dir, name string) bool {
 	return format.IsDir(sub) && format.IsRegularFile(format.JoinPath(sub, "SKILL.md"))
 }
 
-func skillDirs(dir string) []string {
+func skillDirs(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil
+		return nil, errors.New("cannot read " + dir + ": " + err.Error())
 	}
 	var names []string
 	for _, entry := range entries {
@@ -178,7 +206,7 @@ func skillDirs(dir string) []string {
 		}
 	}
 	sort.Strings(names)
-	return names
+	return names, nil
 }
 
 type skillState struct {
@@ -316,7 +344,7 @@ func handleSkills(args []string) Outcome {
 			wantsHelp = true
 		case skillsFlagValue(arg):
 			i++
-		case !strings.HasPrefix(arg, "--"):
+		case !strings.HasPrefix(arg, "-"):
 			positionals = append(positionals, arg)
 		}
 	}
@@ -371,7 +399,7 @@ func handleAudit(options skillsOptions) Outcome {
 	if strings.TrimSpace(options.dir) == "" {
 		return Fail("usage: skills audit needs --dir <dir>", ExitUsage)
 	}
-	dir := strings.TrimSpace(options.dir)
+	dir := settings.ExpandHome(strings.TrimSpace(options.dir))
 
 	// The effective template is validated first: a broken template must not
 	// silently mark every skill stale.
@@ -389,7 +417,10 @@ func handleAudit(options skillsOptions) Outcome {
 
 	// The resolved binary path is the other half of the current render.
 	command := templatepkg.ResolvedCommand()
-	names := skillDirs(dir)
+	names, err := skillDirs(dir)
+	if err != nil {
+		return Fail(err.Error(), ExitFailure)
+	}
 	if len(names) == 0 {
 		return Fail("no skills in "+dir+" (no subdirectory holds a SKILL.md)", ExitFailure)
 	}
@@ -431,7 +462,7 @@ func handleAdopt(options skillsOptions) Outcome {
 	if strings.TrimSpace(options.dir) == "" {
 		return Fail("usage: skills adopt needs --dir <dir>", ExitUsage)
 	}
-	dir := strings.TrimSpace(options.dir)
+	dir := settings.ExpandHome(strings.TrimSpace(options.dir))
 
 	// The effective template is validated first: rendering from a broken template
 	// would write blocks no skill can log from.
@@ -442,7 +473,10 @@ func handleAdopt(options skillsOptions) Outcome {
 	}
 
 	command := templatepkg.ResolvedCommand()
-	names := skillDirs(dir)
+	names, err := skillDirs(dir)
+	if err != nil {
+		return Fail(err.Error(), ExitFailure)
+	}
 	if len(names) == 0 {
 		return Fail("no skills in "+dir+" (no subdirectory holds a SKILL.md)", ExitFailure)
 	}
