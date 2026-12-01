@@ -118,8 +118,8 @@ NAME="skill-log-$VERSION-$TARGET.tar.gz"
 
 # The archive is staged in its own directory, so the tarball's entries are
 # exactly the shipped names and the root directory never leaks into it.
-PACK="$ROOT/.package-stage"
-rm -rf "$PACK"
+PACK="$(mktemp -d "${TMPDIR:-/tmp}/skill-log-package.XXXXXX")"
+trap 'rm -rf "$PACK"' EXIT
 mkdir -p "$PACK/NOTICE-LICENSES"
 
 cp "$STAGE/skill-log" "$PACK/skill-log"
@@ -169,7 +169,6 @@ tar --sort=name \
     -C "$PACK" -czf "$OUT/$NAME" \
     skill-log LICENSE THIRD-PARTY-NOTICES.md NOTICE-LICENSES
 (cd "$OUT" && sha256sum "$NAME" >"$NAME.sha256")
-rm -rf "$PACK"
 
 log "packaged:"
 log "  $OUT/$NAME"

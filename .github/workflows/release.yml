@@ -66,11 +66,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: "Install the pinned toolchain"
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+
+      - name: "Verify the pinned toolchain"
         run: |
-          curl -fsSL https://mise.run | MISE_QUIET=1 sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          mise trust
-          mise install
+          # The shims are the pinned toolchain; without them `go` is
+          # whatever the runner happens to ship.
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+          go version
 
       - name: "Version from the tag"
         id: version
@@ -237,6 +240,8 @@ jobs:
             useradd -m user
             cat > /tmp/inner.sh <<"INNER"
           set -euo pipefail
+          # Post-release smoke test (contents: read only): exercises the
+          # documented end-user mise install path inside an isolated container.
           curl -fsSL https://mise.run | MISE_QUIET=1 sh
           export PATH="$HOME/.local/bin:$PATH"
           mise use -g "github:Dahep/skill-log@$SKILL_LOG_TAG"
