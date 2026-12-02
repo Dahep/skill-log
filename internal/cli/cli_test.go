@@ -257,3 +257,65 @@ func TestMergedNotesDistinguishesArtifactAndTrailer(t *testing.T) {
 		t.Errorf("trailer notes = %q, want Skill-log-Fix marker wording", trailerNotes)
 	}
 }
+
+func TestEmptyHomeRefusedForTemplatesAndStore(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("SKILL_LOG_DB", "")
+
+	for _, args := range [][]string{
+		{"skills", "template", "seed", "--dry-run"},
+		{"skills", "template", "reset", "--force", "--dry-run"},
+		{"show"},
+		{"add", "--skill", "demo"},
+	} {
+		out := run(args)
+		if !out.Failed || out.Failure.Code != ExitFailure {
+			t.Errorf("run(%v) = %+v, want Failed with ExitFailure", args, out)
+		}
+	}
+}
+
+func TestParseReportLogHandlesMergeCommits(t *testing.T) {
+	// `git log -c --name-only -z --format=%x1e%H%x00%ct` emits an extra NUL
+	// before paths on merge commits that modified a file.
+	raw := "\x1e31cc0e48\x00200\x00\x00.skill-log/reports/a.md\x00" +
+		"\x1efb045b71\x00100\x00\n.skill-log/reports/a.md\x00.skill-log/reports/b.md\x00"
+	present := map[string]bool{
+		".skill-log/reports/a.md": true,
+		".skill-log/reports/b.md": true,
+	}
+	got := parseReportLog(raw, present)
+	if got[".skill-log/reports/a.md"].commit != "31cc0e48" {
+		t.Errorf("a.md commit = %q, want merge commit 31cc0e48", got[".skill-log/reports/a.md"].commit)
+	}
+	if got[".skill-log/reports/b.md"].commit != "fb045b71" {
+		t.Errorf("b.md commit = %q, want parent commit fb045b71", got[".skill-log/reports/b.md"].commit)
+	}
+}
+
+func TestSkillsAuditAndAdoptExpandTildeDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	skillDir := filepath.Join(home, "my-skills", "demo")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: demo\n---\n\n# Demo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	auditOut := run([]string{"skills", "audit", "--dir", "~/my-skills"})
+	if !strings.Contains(auditOut.Text, "missing  demo") {
+		t.Fatalf("audit --dir ~/my-skills text = %q, want missing demo", auditOut.Text)
+	}
+
+	adoptOut := run([]string{"skills", "adopt", "--dir", "~/my-skills", "--dry-run"})
+	if adoptOut.Failed {
+		t.Fatalf("adopt --dir ~/my-skills failed: %+v", adoptOut)
+	}
+	if !strings.Contains(adoptOut.Text, "appended  missing  demo") {
+		t.Errorf("adopt --dir ~/my-skills text = %q, want appended missing demo", adoptOut.Text)
+	}
+}

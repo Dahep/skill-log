@@ -56,7 +56,7 @@ func skillsVerb() Verb {
 			"skill-log skills template show",
 			"skill-log skills template seed --force",
 		},
-		ValueFlags: skillsFlags(&skillsOptions{}).names(),
+		ValueFlags: skillsValueFlags,
 		Notes: "The subcommands, not mode flags: audit classifies, template\n" +
 			"manages the two shipped defaults, adopt writes. audit is\n" +
 			"read-only and exits 1 on any state but ok or vendored.\n" +
@@ -88,12 +88,7 @@ func skillsVerb() Verb {
 
 func init() { register(skillsVerb()) }
 
-func skillsFlags(options *skillsOptions) *flagSet {
-	flags := &flagSet{}
-	flags.value("--dir", "a path", func(value string) error { options.dir = value; return nil })
-	flags.value("--template-dir", "a path", func(value string) error { options.templateDir = value; return nil })
-	return flags
-}
+var skillsValueFlags = []string{"--dir", "--template-dir"}
 
 func skillsSubcommandFlags(sub string, options *skillsOptions) (*flagSet, bool) {
 	flags := &flagSet{positional: true}
@@ -122,22 +117,28 @@ func skillsSubcommandFlags(sub string, options *skillsOptions) (*flagSet, bool) 
 	return flags, true
 }
 
+// scanSkillsArgs collects positional arguments and detects --help/-h without
+// mistaking a value following --dir or --template-dir for a positional or help.
+func scanSkillsArgs(args []string) (positionals []string, wantsHelp bool) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--help" || arg == "-h":
+			wantsHelp = true
+		case skillsFlagValue(arg):
+			i++
+		case !strings.HasPrefix(arg, "-"):
+			positionals = append(positionals, arg)
+		}
+	}
+	return positionals, wantsHelp
+}
+
 // parseSkillsOptions reads `skills`'s subcommand and its flags: the first
 // positional is the subcommand, `template` takes a second positional.
 func parseSkillsOptions(args []string) (skillsOptions, error) {
 	var options skillsOptions
-	var positionals []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if skillsFlagValue(arg) {
-			i++
-			continue
-		}
-		if strings.HasPrefix(arg, "-") {
-			continue
-		}
-		positionals = append(positionals, arg)
-	}
+	positionals, _ := scanSkillsArgs(args)
 
 	if len(positionals) == 0 {
 		return options, usageError{"skills needs a subcommand (audit, template, adopt)"}
@@ -319,8 +320,6 @@ func adoptTextLine(item adopted) string {
 	return item.action + "  " + item.state + "  " + item.skill + "  " + item.path
 }
 
-var skillsValueFlags = skillsFlags(&skillsOptions{}).names()
-
 func skillsFlagValue(arg string) bool {
 	for _, name := range skillsValueFlags {
 		if name == arg {
@@ -333,21 +332,7 @@ func skillsFlagValue(arg string) bool {
 // handleSkills is the `skills` handler: dispatch on the subcommand. It never prints
 // and never exits: the CLI boundary owns both.
 func handleSkills(args []string) Outcome {
-	// A bare scan for the subcommand and for help, without parsing values:
-	// `--dir --help` treats `--help` as a value of `--dir` only when it follows.
-	wantsHelp := false
-	var positionals []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "--help" || arg == "-h":
-			wantsHelp = true
-		case skillsFlagValue(arg):
-			i++
-		case !strings.HasPrefix(arg, "-"):
-			positionals = append(positionals, arg)
-		}
-	}
+	positionals, wantsHelp := scanSkillsArgs(args)
 
 	if wantsHelp {
 		if len(positionals) == 0 {

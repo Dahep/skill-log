@@ -310,10 +310,25 @@ func reportFiles(root, since string) []reportFile {
 
 	// One git log pass over the report directory records the newest commit,
 	// epoch and log order for every report file still present in HEAD.
+	// -c includes merge commits that modified a report file (e.g. conflict resolution).
 	out := gitOutput(
-		root, "log", "--name-only", "-z", "--format=%x1e%H%x00%ct", span, "--", reportDir,
+		root, "log", "-c", "--name-only", "-z", "--format=%x1e%H%x00%ct", span, "--", reportDir,
 	)
-	latest := make(map[string]reportFile, len(ordered))
+	latest := parseReportLog(out, present)
+
+	files := make([]reportFile, 0, len(latest))
+	for _, relative := range ordered {
+		if file, ok := latest[relative]; ok {
+			files = append(files, file)
+		}
+	}
+	return newestFirst(files)
+}
+
+// parseReportLog extracts the newest carrying commit per present report path
+// from `git log -c --name-only -z --format=%x1e%H%x00%ct`.
+func parseReportLog(out string, present map[string]bool) map[string]reportFile {
+	latest := make(map[string]reportFile, len(present))
 	order := 0
 	for _, record := range strings.Split(out, "\x1e") {
 		if record == "" {
@@ -351,14 +366,7 @@ func reportFiles(root, since string) []reportFile {
 			}
 		}
 	}
-
-	files := make([]reportFile, 0, len(latest))
-	for _, relative := range ordered {
-		if file, ok := latest[relative]; ok {
-			files = append(files, file)
-		}
-	}
-	return newestFirst(files)
+	return latest
 }
 
 // scanReports is the markers from the report files this scan reads. The text is

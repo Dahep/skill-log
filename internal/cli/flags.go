@@ -21,11 +21,9 @@ func usageOutcome(err error) Outcome {
 }
 
 type flagDescriptor struct {
-	name       string
-	what       string
-	help       string
-	defaultVal string
-	set        func(string) error
+	name string
+	what string
+	set  func(string) error
 }
 
 type flagSet struct {

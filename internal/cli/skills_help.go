@@ -108,6 +108,10 @@ func subcommandHelp(sub string) string {
 			"seed and reset emit one JSON object per template -- the path\n" +
 			"and the action -- so a caller reads a value and never\n" +
 			"matches prose.\n" +
+			"\n" +
+			"Placeholder quoting: <command> and <name> are shell-quoted in\n" +
+			"fenced and indented code blocks, command lines, and command\n" +
+			"code spans, and left plain in prose.\n" +
 			"\nexamples:\n" +
 			"  skill-log skills template show\n" +
 			"  skill-log skills template seed --force\n" +

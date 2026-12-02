@@ -82,6 +82,9 @@ func handleTemplateShow(options skillsOptions) Outcome {
 // user directory. It refuses an existing copy without `--force`.
 func handleTemplateSeed(options skillsOptions) Outcome {
 	dir := settings.TemplatesDir()
+	if dir == "" {
+		return Fail("cannot locate the templates directory (HOME and XDG_CONFIG_HOME are unset)", ExitFailure)
+	}
 	names := assets.Names()
 	var actions []templateAction
 	refused := false
@@ -137,6 +140,9 @@ func handleTemplateSeed(options skillsOptions) Outcome {
 // the shipped defaults. It refuses while copies exist without `--force`.
 func handleTemplateReset(options skillsOptions) Outcome {
 	dir := settings.TemplatesDir()
+	if dir == "" {
+		return Fail("cannot locate the templates directory (HOME and XDG_CONFIG_HOME are unset)", ExitFailure)
+	}
 	names := assets.Names()
 	var actions []templateAction
 	refused := false

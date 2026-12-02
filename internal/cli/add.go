@@ -157,6 +157,9 @@ func handleAdd(args []string) Outcome {
 	}
 
 	path := settings.ResolveDB(options.db)
+	if path == "" && !options.dryRun {
+		return Fail("cannot locate the store (HOME and XDG_STATE_HOME are unset; pass --db or set SKILL_LOG_DB)", ExitFailure)
+	}
 	// One pass answers both: the toplevel is the worktree, and the repo is
 	// the name that checkout belongs to.
 	detectedRepo, detectedWorktree := settings.DetectCheckout()

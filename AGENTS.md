@@ -33,6 +33,8 @@ without the other leaves the branch describing something it does not do.
   `mise.toml`) and nothing else: no C toolchain, no `patchelf`, and no
   system SQLite, because the SQLite implementation is pure Go and lives
   inside the executable.
+- `go test ./...` — Go unit tests for the internal packages (`cli`,
+  `document`, `format`, `marker`, `process`, `settings`, `store`, `template`).
 - `scripts/test.sh` — the suites under `tests/`, against `dist/`.
   `--build` rebuilds first. Each suite also runs on its own.
   `tests/packaging.sh` is the one suite the default gate leaves out: it needs

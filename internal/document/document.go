@@ -569,7 +569,7 @@ func frontmatterLines(document string) ([]string, bool) {
 	if firstEnd < 0 {
 		return nil, false
 	}
-	if strings.TrimSpace(document[:firstEnd]) != frontmatter {
+	if strings.TrimRight(document[:firstEnd], " \t\r") != frontmatter {
 		return nil, false
 	}
 	n := len(document)
