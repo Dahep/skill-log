@@ -85,11 +85,14 @@ func TestSkillsSubcommandFlagValidation(t *testing.T) {
 		{"template", "show", "--force"},
 		{"template", "show", "--dry-run"},
 		{"template", "show", "--dir", "/tmp/x"},
+		{"template", "show", "--include-vendored"},
 		{"audit", "--force"},
 		{"template", "seed", "--dir", "/tmp/x"},
 		{"template", "seed", "--dir=/tmp/x"},
+		{"template", "seed", "--include-vendored"},
 		{"template", "reset", "--template-dir", "/tmp/x"},
 		{"template", "reset", "--template-dir=/tmp/x"},
+		{"template", "reset", "--include-vendored"},
 	}
 	for _, args := range invalidCases {
 		if _, err := parseSkillsOptions(args); err == nil {
@@ -102,30 +105,33 @@ func TestSkillsSubcommandFlagValidation(t *testing.T) {
 	}
 
 	validCases := []struct {
-		args        []string
-		wantSub     string
-		wantDir     string
-		wantTmplDir string
-		wantDryRun  bool
-		wantForce   bool
-		wantJSON    bool
+		args                []string
+		wantSub             string
+		wantDir             string
+		wantTmplDir         string
+		wantDryRun          bool
+		wantForce           bool
+		wantJSON            bool
+		wantIncludeVendored bool
 	}{
 		{
-			args:        []string{"audit", "--dir=/tmp/skills", "--template-dir=/tmp/tmpl", "--dry-run", "--json"},
-			wantSub:     "audit",
-			wantDir:     "/tmp/skills",
-			wantTmplDir: "/tmp/tmpl",
-			wantDryRun:  true,
-			wantJSON:    true,
+			args:                []string{"audit", "--dir=/tmp/skills", "--template-dir=/tmp/tmpl", "--include-vendored", "--dry-run", "--json"},
+			wantSub:             "audit",
+			wantDir:             "/tmp/skills",
+			wantTmplDir:         "/tmp/tmpl",
+			wantDryRun:          true,
+			wantJSON:            true,
+			wantIncludeVendored: true,
 		},
 		{
-			args:        []string{"adopt", "--dir", "/tmp/skills", "--template-dir", "/tmp/tmpl", "--force", "--dry-run", "--json"},
-			wantSub:     "adopt",
-			wantDir:     "/tmp/skills",
-			wantTmplDir: "/tmp/tmpl",
-			wantForce:   true,
-			wantDryRun:  true,
-			wantJSON:    true,
+			args:                []string{"adopt", "--dir", "/tmp/skills", "--template-dir", "/tmp/tmpl", "--include-vendored", "--force", "--dry-run", "--json"},
+			wantSub:             "adopt",
+			wantDir:             "/tmp/skills",
+			wantTmplDir:         "/tmp/tmpl",
+			wantForce:           true,
+			wantDryRun:          true,
+			wantJSON:            true,
+			wantIncludeVendored: true,
 		},
 		{
 			args:        []string{"template", "show", "--template-dir=/tmp/tmpl", "--json"},
@@ -155,7 +161,8 @@ func TestSkillsSubcommandFlagValidation(t *testing.T) {
 			continue
 		}
 		if opts.sub != tc.wantSub || opts.dir != tc.wantDir || opts.templateDir != tc.wantTmplDir ||
-			opts.dryRun != tc.wantDryRun || opts.force != tc.wantForce || opts.json != tc.wantJSON {
+			opts.dryRun != tc.wantDryRun || opts.force != tc.wantForce || opts.json != tc.wantJSON ||
+			opts.includeVendored != tc.wantIncludeVendored {
 			t.Errorf("parseSkillsOptions(%v) = %+v, unexpected fields", tc.args, opts)
 		}
 	}

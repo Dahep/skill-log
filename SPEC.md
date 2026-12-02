@@ -415,6 +415,7 @@ Every context field resolves in this order: **explicit flag, then its
   | `--dry-run` | `add`, `harvest`, `report`, `resolve`, `resolve-merged`, `setup`, `skills adopt`, `skills template seed`, `skills template reset`, `skills audit` (no-op) |
   | `--adapter` | `add`, `harvest` |
   | `--repo`, `--skills-dir` | `setup`; `--skills-dir` also on `add` |
+  | `--include-vendored` | `skills audit`, `skills adopt` |
   | `--since` | `harvest`, `errors` take a duration; `resolve-merged` takes a reflog position |
   | `--all`, `--strict` | `harvest` |
   | `--last <n>` | `show`, `errors` |
@@ -681,10 +682,11 @@ silently. The resolution call is wrapped so any failure exits 0.
 
 Read-only. Reports each skill's usage-log state and writes nothing.
 
-- `--dir <dir>` is required. `--json` for pipes. `--dry-run` is accepted and
-  changes nothing.
+- `--dir <dir>` is required. `--json`, `--dry-run`, and `--include-vendored`
+  work; `--dry-run` is accepted and changes nothing.
 - One line per skill. Exit 1 on any state other than `ok` or `vendored`, 0
-  when clean.
+  when clean. With `--include-vendored`, vendored skills are classified by
+  their fence (`ok`, `missing`, `stale`, `edited`) instead of `vendored`.
 - A directory that holds no skills is refused.
 - §7 defines the states and the fence.
 
@@ -692,12 +694,15 @@ Read-only. Reports each skill's usage-log state and writes nothing.
 
 Make a repo's skills conform.
 
-- `--dir <dir>` is required; `--dry-run`, `--json` and `--force` work.
+- `--dir <dir>` is required; `--dry-run`, `--json`, `--force`, and
+  `--include-vendored` work.
 - Appends a fenced block where none exists (state `missing`).
 - Rewrites a block whose content is an older render (state `stale`).
 - Rewrites a block whose content does not match its own fence hash (state
   `edited`) **only with `--force`**.
-- Skips `vendored` skills entirely.
+- Skips `vendored` skills by default. With `--include-vendored`, vendored
+  skills are classified and adopted by their fence like any other skill,
+  preserving all bytes outside the fence (including the vendor stamp).
 - Never touches a byte outside the fence, and never touches unfenced text —
   not even with `--force`.
 - Idempotent: a second run changes nothing.
@@ -848,7 +853,7 @@ fence, someone edited the block.
 | `missing` | no fenced block | append a fenced block |
 | `stale` | fence is intact but the content is an older render — the template moved | rewrite the block |
 | `edited` | content does not match its own fence hash — hand-edited inside the fence | rewrite only with `--force` |
-| `vendored` | skill carries a vendor stamp | skip entirely |
+| `vendored` | skill carries a vendor stamp | skip (unless `--include-vendored`) |
 
 Unfenced text is user-owned and is not classified at all: the tool never reads,
 matches, rewrites or deletes it. A skill that has usage-log text but no fence
@@ -858,9 +863,12 @@ its content cannot be proven, so audit reports it and adoption rewrites it only
 with `--force`.
 
 The vendor stamp is a frontmatter `metadata:` block carrying a `source:` key.
-Such a skill is skipped entirely: its wording belongs to its upstream, not to
-this tool. The stamp is recognised by its shape, not by a YAML parser — a
-`source:` key at the start of a line inside a frontmatter `metadata:` block.
+By default such a skill is skipped entirely: its wording belongs to its
+upstream, not to this tool. Passing `--include-vendored` to `skills audit` or
+`skills adopt` opts vendored skills into classification and fenced adoption
+while leaving the vendor stamp and all other text outside the fence untouched.
+The stamp is recognised by its shape, not by a YAML parser — a `source:` key at
+the start of a line inside a frontmatter `metadata:` block.
 
 ### Bundled skills
 
