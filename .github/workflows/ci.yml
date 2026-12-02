@@ -1,7 +1,7 @@
 # CI: every pull request runs the offline gate before a review sees it.
 #
-# The steps are the ones a contributor runs locally: format, vet, the
-# pinned module graph, the build, and the black-box suites against dist/.
+# The steps are the ones a contributor runs locally: format, vet, unit tests,
+# the pinned module graph, the build, and the black-box suites against dist/.
 # Two rules from release.yml hold here too:
 #
 #   * Every third-party action is pinned to a commit SHA. A tag is a
@@ -32,14 +32,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends sqlite3
 
       - name: "Install the pinned toolchain"
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+
+      - name: "Verify the pinned toolchain"
         run: |
-          curl -fsSL https://mise.run | MISE_QUIET=1 sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          mise trust
-          mise install
           # The shims are the pinned toolchain; without them `go` is
           # whatever the runner happens to ship.
           echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+          go version
 
       - name: "Format"
         run: |
@@ -51,6 +51,9 @@ jobs:
 
       - name: "Vet"
         run: go vet ./...
+
+      - name: "Unit tests"
+        run: go test ./...
 
       - name: "Modules"
         run: go mod verify

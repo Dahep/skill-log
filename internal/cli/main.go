@@ -32,7 +32,8 @@ func Run(args []string) int {
 			fmt.Fprintln(os.Stderr, outcome.Usage)
 			return outcome.Failure.Code
 		}
-		fail(outcome.Failure)
+		fmt.Fprintln(os.Stderr, "skill-log: "+format.Sanitize(outcome.Failure.Message))
+		return outcome.Failure.Code
 	}
 	if outcome.Notes != "" {
 		fmt.Fprintln(os.Stderr, outcome.Notes)
@@ -41,11 +42,6 @@ func Run(args []string) int {
 		fmt.Fprintln(os.Stdout, outcome.Text)
 	}
 	return ExitOK
-}
-
-func fail(failure Failure) {
-	fmt.Fprintln(os.Stderr, "skill-log: "+format.Sanitize(failure.Message))
-	os.Exit(failure.Code)
 }
 
 func run(args []string) Outcome {
@@ -60,7 +56,7 @@ func run(args []string) Outcome {
 
 	verb, ok := findVerb(name)
 	if !ok {
-		return Fail("unknown verb: "+name, ExitUsage)
+		return Fail("unknown verb: "+name+" (run 'skill-log --help' for available verbs)", ExitUsage)
 	}
 
 	rest := args[1:]

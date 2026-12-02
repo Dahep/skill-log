@@ -66,6 +66,13 @@ func writeOutcome(path string, refusal *store.Refusal, err error) *Failure {
 }
 
 func openStore(path string, create bool) (*store.Store, *Failure) {
+	if path == "" {
+		failure := Failure{
+			Message: "cannot locate the store (HOME and XDG_STATE_HOME are unset; pass --db or set SKILL_LOG_DB)",
+			Code:    ExitFailure,
+		}
+		return nil, &failure
+	}
 	opened, refusal, err := store.Open(path, create)
 	if err != nil {
 		if create {

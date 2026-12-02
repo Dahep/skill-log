@@ -5,7 +5,7 @@ package format
 import "strings"
 
 // isControl reports whether a code point is one the tool replaces: C0 below 0x20
-// except tab, plus DEL.
+// except tab, DEL, and C1 (0x80-0x9F, 8-bit terminal escape controls).
 func isControl(code rune) bool {
 	if code == 9 {
 		return false
@@ -13,7 +13,7 @@ func isControl(code rune) bool {
 	if code < 0x20 {
 		return true
 	}
-	return code == 0x7F
+	return code == 0x7F || (code >= 0x80 && code <= 0x9F)
 }
 
 // ShellQuote returns text as one single-quoted shell word: the one quoting a

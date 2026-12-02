@@ -44,6 +44,9 @@ const problemDDL = `CREATE TABLE IF NOT EXISTS problems (
     PRIMARY KEY (invocation_id, ordinal)
 )`
 
+const evidenceRefIndexDDL = `CREATE UNIQUE INDEX IF NOT EXISTS idx_invocations_evidence_ref
+    ON invocations(evidence_ref) WHERE evidence_ref <> ''`
+
 // The invocations column list, written once and read by the DDL's readers, the
 // single-row read and the multi-row read.
 var invocationColumns = []string{
@@ -256,6 +259,7 @@ func openRead(path string) (*Store, *Refusal, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	db.SetMaxOpenConns(1)
 	// The busy timeout is connection state, not file state, so it comes before
 	// the schema check: a read must wait for the write lock.
 	if _, err := db.Exec(fmt.Sprintf("PRAGMA busy_timeout=%d", readBusyTimeout)); err != nil {
@@ -266,7 +270,7 @@ func openRead(path string) (*Store, *Refusal, error) {
 		return nil, nil, err
 	}
 	store := &Store{db: db}
-	refusal, err := store.schemaRefusal(true, fileHasBytes(path))
+	refusal, err := store.schemaRefusal(path, true, fileHasBytes(path))
 	if err != nil {
 		db.Close()
 		return nil, nil, err
@@ -300,10 +304,11 @@ func openWrite(path string) (*Store, *Refusal, error) {
 	if err := createStoreDirectory(path); err != nil {
 		return nil, nil, err
 	}
-	db, err := openURI(path, "")
+	db, err := openURI(path, "?_txlock=immediate")
 	if err != nil {
 		return nil, nil, err
 	}
+	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(fmt.Sprintf("PRAGMA busy_timeout=%d", writeBusyTimeout)); err != nil {
 		db.Close()
 		if isCorruption(err, errorText(err, path)) {
@@ -321,7 +326,7 @@ func openWrite(path string) (*Store, *Refusal, error) {
 		}
 	}
 	store := &Store{db: db}
-	refusal, err := store.schemaRefusal(existed, hasBytes)
+	refusal, err := store.schemaRefusal(path, existed, hasBytes)
 	if err != nil {
 		db.Close()
 		return nil, nil, err
@@ -353,6 +358,11 @@ func openWrite(path string) (*Store, *Refusal, error) {
 			return nil, nil, fmt.Errorf("cannot create the store's schema: %w", err)
 		}
 		if _, err := tx.Exec(problemDDL); err != nil {
+			tx.Rollback()
+			db.Close()
+			return nil, nil, fmt.Errorf("cannot create the store's schema: %w", err)
+		}
+		if _, err := tx.Exec(evidenceRefIndexDDL); err != nil {
 			tx.Rollback()
 			db.Close()
 			return nil, nil, fmt.Errorf("cannot create the store's schema: %w", err)
@@ -413,10 +423,10 @@ func (s *Store) isOlder() (bool, error) {
 // schemaRefusal refuses a file that is not this schema. hasBytes says the file
 // already carried content when it was found: a zero-byte file holds nothing to
 // inherit, and is treated like an absent one.
-func (s *Store) schemaRefusal(existed, hasBytes bool) (*Refusal, error) {
+func (s *Store) schemaRefusal(path string, existed, hasBytes bool) (*Refusal, error) {
 	older, err := s.isOlder()
 	if err != nil {
-		if isCorruption(err, err.Error()) {
+		if isCorruption(err, errorText(err, path)) {
 			return &Refusal{Kind: Damaged}, nil
 		}
 		return nil, err
@@ -426,7 +436,7 @@ func (s *Store) schemaRefusal(existed, hasBytes bool) (*Refusal, error) {
 	}
 	ours, err := s.isOurs()
 	if err != nil {
-		if isCorruption(err, err.Error()) {
+		if isCorruption(err, errorText(err, path)) {
 			return &Refusal{Kind: Damaged}, nil
 		}
 		return nil, err

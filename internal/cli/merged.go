@@ -56,7 +56,7 @@ func init() { register(resolveMergedVerb()) }
 
 func mergedFlags(options *mergedOptions) *flagSet {
 	flags := &flagSet{}
-	flags.valueEquals("--since", "a revision", func(value string) error { options.since = value; return nil })
+	flags.value("--since", "a revision", func(value string) error { options.since = value; return nil })
 	flags.value("--db", "a path", func(value string) error { options.db = value; return nil })
 	return flags
 }
@@ -255,29 +255,6 @@ type reportFile struct {
 	order  int
 }
 
-// latestReportCommit is the newest commit in `revision` that touched one report file.
-func latestReportCommit(root, relative, revision string) reportFile {
-	out := strings.TrimSpace(gitOutput(
-		root, "log", "-1", "--format=%H%x00%ct", revision, "--", relative,
-	))
-	if out == "" {
-		return reportFile{}
-	}
-	fields := strings.Split(out, mergedField)
-	if len(fields) < 2 {
-		return reportFile{}
-	}
-	commit := strings.TrimSpace(fields[0])
-	epoch, err := strconv.ParseInt(strings.TrimSpace(fields[1]), 10, 64)
-	if err != nil {
-		return reportFile{}
-	}
-	if commit == "" {
-		return reportFile{}
-	}
-	return reportFile{path: relative, commit: commit, epoch: epoch}
-}
-
 // newestFirst orders the report files for the scan: newest commit first, and
 // files of one commit in the range's order.
 func newestFirst(files []reportFile) []reportFile {
@@ -300,18 +277,13 @@ func reportFiles(root, since string) []reportFile {
 		return nil
 	}
 
-	span := "HEAD"
-	if since != "" {
-		span = since + "..HEAD"
-	}
 	// The committed tree at the scanned tip is the inventory: working-tree
 	// presence cannot hide or add a report from the pull.
-	listing := gitOutput(root, "ls-tree", "-r", "--name-only", "HEAD", "--", reportDir)
+	listing := gitOutput(root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", reportDir)
 	prefix := reportDir + "/"
-	history := commitHistory(root, span)
-	var files []reportFile
-	for _, line := range strings.Split(listing, "\n") {
-		relative := strings.TrimSpace(line)
+	present := make(map[string]bool)
+	var ordered []string
+	for _, relative := range strings.Split(listing, mergedField) {
 		if relative == "" || !strings.HasPrefix(relative, prefix) {
 			continue
 		}
@@ -322,25 +294,79 @@ func reportFiles(root, since string) []reportFile {
 		if !strings.HasSuffix(name, ".md") {
 			continue
 		}
-		file := latestReportCommit(root, relative, span)
-		if file.commit != "" {
-			file.order = history[file.commit]
+		if !present[relative] {
+			present[relative] = true
+			ordered = append(ordered, relative)
+		}
+	}
+	if len(ordered) == 0 {
+		return nil
+	}
+
+	span := "HEAD"
+	if since != "" {
+		span = since + "..HEAD"
+	}
+
+	// One git log pass over the report directory records the newest commit,
+	// epoch and log order for every report file still present in HEAD.
+	// -c includes merge commits that modified a report file (e.g. conflict resolution).
+	out := gitOutput(
+		root, "log", "-c", "--name-only", "-z", "--format=%x1e%H%x00%ct", span, "--", reportDir,
+	)
+	latest := parseReportLog(out, present)
+
+	files := make([]reportFile, 0, len(latest))
+	for _, relative := range ordered {
+		if file, ok := latest[relative]; ok {
 			files = append(files, file)
 		}
 	}
 	return newestFirst(files)
 }
 
-func commitHistory(root, span string) map[string]int {
-	out := gitOutput(root, "log", "--format=%H", span)
-	history := make(map[string]int)
-	for i, line := range strings.Split(out, "\n") {
-		commit := strings.TrimSpace(line)
-		if commit != "" {
-			history[commit] = i
+// parseReportLog extracts the newest carrying commit per present report path
+// from `git log -c --name-only -z --format=%x1e%H%x00%ct`.
+func parseReportLog(out string, present map[string]bool) map[string]reportFile {
+	latest := make(map[string]reportFile, len(present))
+	order := 0
+	for _, record := range strings.Split(out, "\x1e") {
+		if record == "" {
+			continue
+		}
+		parts := strings.Split(record, mergedField)
+		if len(parts) < 3 {
+			continue
+		}
+		commit := strings.TrimSpace(parts[0])
+		if commit == "" {
+			continue
+		}
+		epoch, err := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
+		if err != nil {
+			continue
+		}
+		commitOrder := order
+		order++
+		for i := 2; i < len(parts); i++ {
+			relative := parts[i]
+			if i == 2 {
+				relative = strings.TrimPrefix(relative, "\n")
+			}
+			if !present[relative] {
+				continue
+			}
+			if _, seen := latest[relative]; !seen {
+				latest[relative] = reportFile{
+					path:   relative,
+					commit: commit,
+					epoch:  epoch,
+					order:  commitOrder,
+				}
+			}
 		}
 	}
-	return history
+	return latest
 }
 
 // scanReports is the markers from the report files this scan reads. The text is
@@ -429,6 +455,8 @@ type mergedOutcome struct {
 	// scan is the scan whose markers were acted on: the report files in
 	// artifact mode, the trailers otherwise.
 	scan mergedScan
+	// artifact says the checkout resolved from report files rather than trailers.
+	artifact bool
 	// hidden is the markers the trailer parse buried.
 	hidden []string
 	// staleTrailer says a trailer was found in a checkout that resolves from its
@@ -441,9 +469,12 @@ func mergedNotes(outcome mergedOutcome, result store.MergedResult, quiet bool) s
 		return ""
 	}
 	var lines []string
+	malformedLabel := "not a " + trailerKey + " marker (machine#row): "
+	if outcome.artifact {
+		malformedLabel = "not a report marker (machine#row): "
+	}
 	for _, value := range outcome.scan.malformed {
-		lines = append(lines,
-			"not a "+trailerKey+" marker (machine#row): "+value)
+		lines = append(lines, malformedLabel+value)
 	}
 	for _, value := range outcome.hidden {
 		lines = append(lines, "ignored marker — "+value)
@@ -497,6 +528,7 @@ func handleResolveMerged(args []string) Outcome {
 	artifact := format.IsDir(filepath.Join(root, filepath.FromSlash(reportDir)))
 	trailerScan := scanTrailers(root, since)
 	var outcome mergedOutcome
+	outcome.artifact = artifact
 	outcome.hidden = trailerScan.hidden
 	if artifact {
 		outcome.scan = scanReports(root, since)

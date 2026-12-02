@@ -34,7 +34,11 @@ func ExpandHome(path string) string {
 // DefaultDB is the store path when nothing overrides it. The directory is never
 // created here: a read must not change the machine.
 func DefaultDB() string {
-	return stateDir() + "/skill-log/skills.db"
+	state := StateDir()
+	if state == "" {
+		return ""
+	}
+	return state + "/skills.db"
 }
 
 // ResolveDB is the store path: --db first, then SKILL_LOG_DB, then the default.
@@ -61,7 +65,11 @@ func ResolveSkillsDir(flag string) string {
 // StateDir is the per-machine skill-log state directory: where the seeded template
 // record lives, beside the store.
 func StateDir() string {
-	return stateDir() + "/skill-log"
+	state := stateDir()
+	if state == "" {
+		return ""
+	}
+	return state + "/skill-log"
 }
 
 // UserConfigDir is the directory the user may edit: the templates and the
@@ -69,19 +77,42 @@ func StateDir() string {
 func UserConfigDir() string {
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if config == "" {
-		config = os.Getenv("HOME") + "/.config"
+		home := homeDir()
+		if home == "" {
+			return ""
+		}
+		config = home + "/.config"
 	}
 	return config + "/skill-log"
 }
 
 func TemplatesDir() string {
-	return UserConfigDir() + "/templates"
+	config := UserConfigDir()
+	if config == "" {
+		return ""
+	}
+	return config + "/templates"
 }
 
 func stateDir() string {
 	state := os.Getenv("XDG_STATE_HOME")
 	if state == "" {
-		state = os.Getenv("HOME") + "/.local/state"
+		home := homeDir()
+		if home == "" {
+			return ""
+		}
+		state = home + "/.local/state"
 	}
 	return state
+}
+
+func homeDir() string {
+	if home := os.Getenv("HOME"); home != "" {
+		return home
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }

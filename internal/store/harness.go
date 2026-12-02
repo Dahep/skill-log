@@ -49,6 +49,7 @@ func OpenHarnessStore(path string) (*HarnessStore, HarnessReason) {
 	if err != nil {
 		return nil, HarnessUnreadable
 	}
+	db.SetMaxOpenConns(1)
 	// This is the statement that opens the file, so a store the process cannot
 	// read fails here rather than at the caller's first read. `query_only` also
 	// keeps a later edit to the DSN from quietly making the handle writable.
