@@ -99,8 +99,8 @@ neither a toolchain nor a system SQLite.
 | `stats` | Invocation, problem and resolved counts, and problems per invocation, per cut (`--by`). |
 | `resolve` | Stamp one local row with the commit that fixed it, by hand. |
 | `report` | Name the rows a change fixes: the committed report file, or the trailer in a repo without one. |
-| `skills audit` | Report each skill's usage-log state (`ok`, `missing`, `stale`, `edited`, `vendored`). |
-| `skills adopt` | Append a block where none is fenced and re-render a stale one; rewrite an `edited` block only with `--force`. |
+| `skills audit` | Report each skill's usage-log state (`ok`, `missing`, `stale`, `edited`, `vendored`); `--include-vendored` audits vendored skills by their fence. |
+| `skills adopt` | Append a block where none is fenced and re-render a stale one; rewrite an `edited` block only with `--force`; `--include-vendored` opts vendored skills in. |
 | `skills template` | Show, seed, reset, or override the user-owned templates; reports when the shipped default moved. |
 | `resolve-merged` | The hook's entry point: stamp the rows a landed pull's reports or trailers name. |
 | `setup` | Provision the store, the post-merge hook, the report directory and the bundled skills; `--check` verifies. |

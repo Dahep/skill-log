@@ -7,11 +7,13 @@ func subcommandHelp(sub string) string {
 	case "audit":
 		return "skills audit — classify every skill's usage-log block\n" +
 			"\nusage:\n" +
-			"  skill-log skills audit --dir <dir> [--template-dir <dir>] [--json] [--dry-run]\n" +
+			"  skill-log skills audit --dir <dir> [--template-dir <dir>] [--include-vendored] [--json] [--dry-run]\n" +
 			"\n" +
 			"One line per skill, and exit 1 on any state but ok or\n" +
 			"vendored. Read-only: it writes nothing, not even a state\n" +
-			"directory. An empty directory is refused.\n" +
+			"directory. An empty directory is refused. With\n" +
+			"--include-vendored, vendored skills are classified by their\n" +
+			"fence instead of vendored.\n" +
 			"\n" +
 			"ok means the block is the current render: the same template,\n" +
 			"for that skill's name and the resolved binary path. A moved\n" +
@@ -19,19 +21,21 @@ func subcommandHelp(sub string) string {
 			"and the skill is stale.\n" +
 			"\nexamples:\n" +
 			"  skill-log skills audit --dir .agents/skills\n" +
+			"  skill-log skills audit --dir .agents/skills --include-vendored\n" +
 			"  skill-log skills audit --dir .agents/skills --json\n" +
 			"  skill-log skills audit --dir .agents/skills --dry-run\n"
 	case "adopt":
 		return "skills adopt — make a repo's skills conform\n" +
 			"\nusage:\n" +
-			"  skill-log skills adopt --dir <dir> [--template-dir <dir>] [--force] [--dry-run] [--json]\n" +
+			"  skill-log skills adopt --dir <dir> [--template-dir <dir>] [--include-vendored] [--force] [--dry-run] [--json]\n" +
 			"\n" +
 			"Appends a fenced block where there is none, rewrites a block\n" +
 			"whose content is an older render, and rewrites a hand-edited\n" +
-			"block only with --force. A vendored skill is skipped entirely.\n" +
-			"Not one byte outside the fence is rewritten or removed —\n" +
-			"unfenced text is never touched, not even with --force. A\n" +
-			"second run changes nothing.\n" +
+			"block only with --force. A vendored skill is skipped by\n" +
+			"default; pass --include-vendored to adopt vendored skills\n" +
+			"by their fence too. Not one byte outside the fence is\n" +
+			"rewritten or removed — unfenced text is never touched, not\n" +
+			"even with --force. A second run changes nothing.\n" +
 			"\n" +
 			"One line per skill: the action (appended, rewritten,\n" +
 			"unchanged, refused, skipped), the state it was in, the skill\n" +
@@ -43,6 +47,7 @@ func subcommandHelp(sub string) string {
 			"A directory that holds no skills is refused.\n" +
 			"\nexamples:\n" +
 			"  skill-log skills adopt --dir .agents/skills\n" +
+			"  skill-log skills adopt --dir .agents/skills --include-vendored\n" +
 			"  skill-log skills adopt --dir .agents/skills --force\n" +
 			"  skill-log skills adopt --dir .agents/skills --dry-run --json\n"
 	case "template show":

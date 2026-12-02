@@ -31,12 +31,13 @@ const (
 )
 
 type skillsOptions struct {
-	sub         string
-	dir         string
-	templateDir string
-	json        bool
-	dryRun      bool
-	force       bool
+	sub             string
+	dir             string
+	templateDir     string
+	json            bool
+	dryRun          bool
+	force           bool
+	includeVendored bool
 }
 
 func skillsVerb() Verb {
@@ -45,8 +46,8 @@ func skillsVerb() Verb {
 		Summary: "audit and adopt a skills directory and manage the usage-log templates",
 		Usage: "skill-log skills <subcommand> [options]\n" +
 			"\n" +
-			"  skill-log skills audit --dir <dir> [--template-dir <dir>] [--json] [--dry-run]\n" +
-			"  skill-log skills adopt --dir <dir> [--template-dir <dir>] [--force] [--dry-run] [--json]\n" +
+			"  skill-log skills audit --dir <dir> [--template-dir <dir>] [--include-vendored] [--json] [--dry-run]\n" +
+			"  skill-log skills adopt --dir <dir> [--template-dir <dir>] [--include-vendored] [--force] [--dry-run] [--json]\n" +
 			"  skill-log skills template show [--json] [--template-dir <dir>]\n" +
 			"  skill-log skills template seed [--force] [--dry-run] [--json]\n" +
 			"  skill-log skills template reset [--force] [--dry-run] [--json]",
@@ -75,8 +76,10 @@ func skillsVerb() Verb {
 			"then adopt) and never applied.\n" +
 			"\n" +
 			"A vendored skill — one whose frontmatter carries metadata:\n" +
-			"with a source: key — is skipped entirely: its wording belongs\n" +
-			"to its upstream, not to this tool.\n" +
+			"with a source: key — is skipped by default: its wording\n" +
+			"belongs to its upstream, not to this tool. Pass\n" +
+			"--include-vendored to audit or adopt vendored skills by\n" +
+			"their fence without touching anything outside it.\n" +
 			"\n" +
 			"See `skill-log skills template show --help` for the template\n" +
 			"surface, `skill-log skills audit --help` for the states and\n" +
@@ -96,11 +99,13 @@ func skillsSubcommandFlags(sub string, options *skillsOptions) (*flagSet, bool) 
 	case "audit":
 		flags.value("--dir", "a path", func(value string) error { options.dir = value; return nil })
 		flags.value("--template-dir", "a path", func(value string) error { options.templateDir = value; return nil })
+		flags.switchFlag("--include-vendored", func() error { options.includeVendored = true; return nil })
 		flags.switchFlag("--json", func() error { options.json = true; return nil })
 		flags.switchFlag("--dry-run", func() error { options.dryRun = true; return nil })
 	case "adopt":
 		flags.value("--dir", "a path", func(value string) error { options.dir = value; return nil })
 		flags.value("--template-dir", "a path", func(value string) error { options.templateDir = value; return nil })
+		flags.switchFlag("--include-vendored", func() error { options.includeVendored = true; return nil })
 		flags.switchFlag("--force", func() error { options.force = true; return nil })
 		flags.switchFlag("--dry-run", func() error { options.dryRun = true; return nil })
 		flags.switchFlag("--json", func() error { options.json = true; return nil })
@@ -155,7 +160,6 @@ func parseSkillsOptions(args []string) (skillsOptions, error) {
 	} else if len(positionals) > 1 {
 		return options, usageError{"skills " + options.sub + " takes no subcommand"}
 	}
-
 	flags, ok := skillsSubcommandFlags(options.sub, &options)
 	if !ok {
 		return options, usageError{"unknown subcommand: " + options.sub}
@@ -217,7 +221,7 @@ type skillState struct {
 }
 
 // auditSkill returns one skill's state, from its `SKILL.md`.
-func auditSkill(dir, name string, template templatepkg.Template, command string) (skillState, error) {
+func auditSkill(dir, name string, template templatepkg.Template, command string, includeVendored bool) (skillState, error) {
 	result := skillState{skill: name, path: format.JoinPath(dir, name)}
 	docPath := format.JoinPath(result.path, "SKILL.md")
 	text, err := format.ReadText(docPath)
@@ -225,11 +229,12 @@ func auditSkill(dir, name string, template templatepkg.Template, command string)
 		return result, errors.New("cannot read " + docPath + ": " + err.Error())
 	}
 	rendered := document.Render(template.Content, skillName(text, name), command)
+	vendored := !includeVendored && document.IsVendored(text)
 	result.state = document.Classify(
 		text,
 		rendered.TemplateHash,
 		rendered.ContentHash,
-		document.IsVendored(text),
+		vendored,
 	)
 	return result, nil
 }
@@ -243,7 +248,7 @@ type adopted struct {
 
 // adoptSkill makes one skill's document conform, and says what happened. The
 // state is the document's state *before* the run.
-func adoptSkill(dir, name string, template templatepkg.Template, command string, force, dryRun bool) (adopted, error) {
+func adoptSkill(dir, name string, template templatepkg.Template, command string, force, dryRun, includeVendored bool) (adopted, error) {
 	result := adopted{skill: name, path: format.JoinPath(dir, name)}
 	docPath := format.JoinPath(result.path, "SKILL.md")
 	text, err := format.ReadText(docPath)
@@ -252,11 +257,12 @@ func adoptSkill(dir, name string, template templatepkg.Template, command string,
 	}
 
 	rendered := document.Render(template.Content, skillName(text, name), command)
+	vendored := !includeVendored && document.IsVendored(text)
 	result.state = document.Classify(
 		text,
 		rendered.TemplateHash,
 		rendered.ContentHash,
-		document.IsVendored(text),
+		vendored,
 	)
 
 	if result.state == document.StateVendored {
@@ -413,7 +419,7 @@ func handleAudit(options skillsOptions) Outcome {
 	var lines []string
 	dirty := false
 	for _, name := range names {
-		item, err := auditSkill(dir, name, template, command)
+		item, err := auditSkill(dir, name, template, command, options.includeVendored)
 		if err != nil {
 			return Fail(err.Error(), ExitFailure)
 		}
@@ -469,7 +475,7 @@ func handleAdopt(options skillsOptions) Outcome {
 	var lines []string
 	refused := false
 	for _, name := range names {
-		item, err := adoptSkill(dir, name, template, command, options.force, options.dryRun)
+		item, err := adoptSkill(dir, name, template, command, options.force, options.dryRun, options.includeVendored)
 		if err != nil {
 			return Fail(err.Error(), ExitFailure)
 		}

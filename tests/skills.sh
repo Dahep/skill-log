@@ -1072,6 +1072,94 @@ check_contains "the refusal names the quoting rule" "$ERR" \
     "quotes <command>"
 printf 'run <command> add --skill <name>\n' > "$SCRATCH/broken/usage-log.md"
 
+# ---------------------------------------------------- --include-vendored
+#
+# By default vendored skills are skipped. Passing --include-vendored opts them
+# into classification and fenced adoption while preserving every byte outside
+# the fence (including the vendor stamp).
+VOPT="$SCRATCH/vendored-opt-in"
+rm -rf "$VOPT"
+mkdir -p "$VOPT/v-missing" "$VOPT/v-stale" "$VOPT/v-edited"
+for s in v-missing v-stale v-edited; do
+    {
+        printf -- '---\n'
+        printf 'name: %s\n' "$s"
+        printf 'metadata:\n'
+        printf '  source: https://example.com/upstream/%s\n' "$s"
+        printf -- '---\n\n# %s\n' "$s"
+    } > "$VOPT/$s/SKILL.md"
+done
+render_block v-stale "$EXPECTED_CMD" '## Usage log
+
+old wording
+' >> "$VOPT/v-stale/SKILL.md"
+render_block v-edited "$EXPECTED_CMD" "$USAGE_TEMPLATE" >> "$VOPT/v-edited/SKILL.md"
+sed -i 's/silent write/quiet write/' "$VOPT/v-edited/SKILL.md"
+cp -r "$VOPT" "$VOPT.orig"
+
+# Default behaviour stays unchanged: all three report vendored and are skipped.
+run skills audit --dir "$VOPT" --json
+check "without --include-vendored, vendored skills audit clean" "$STATUS" "0"
+check "without --include-vendored, all report vendored" \
+    "$(printf '%s\n' "$OUT" | python3 -c 'import json,sys; print(" ".join(o["skill"]+":"+o["state"] for o in map(json.loads, sys.stdin)))')" \
+    "v-edited:vendored v-missing:vendored v-stale:vendored"
+
+# With --include-vendored, audit classifies them by their fence.
+run skills audit --dir "$VOPT" --include-vendored --json
+check "audit --include-vendored exits 1 on dirty vendored skills" "$STATUS" "1"
+check "audit --include-vendored classifies vendored skills by fence" \
+    "$(printf '%s\n' "$OUT" | python3 -c 'import json,sys; print(" ".join(o["skill"]+":"+o["state"] for o in map(json.loads, sys.stdin)))')" \
+    "v-edited:edited v-missing:missing v-stale:stale"
+
+# adopt --include-vendored --dry-run previews actions and writes nothing.
+run skills adopt --dir "$VOPT" --include-vendored --dry-run --json
+check "adopt --include-vendored --dry-run exits 1 when edited is refused" "$STATUS" "1"
+check "adopt --include-vendored --dry-run previews actions" \
+    "$(printf '%s\n' "$OUT" | python3 -c 'import json,sys; print(" ".join(o["skill"]+":"+o["action"] for o in map(json.loads, sys.stdin)))')" \
+    "v-edited:refused v-missing:appended v-stale:rewritten"
+check "adopt --include-vendored --dry-run writes nothing" \
+    "$(diff -r "$VOPT.orig" "$VOPT" >/dev/null 2>&1 && echo same || echo differ)" "same"
+
+# adopt --include-vendored appends missing, rewrites stale, refuses edited.
+run skills adopt --dir "$VOPT" --include-vendored
+check "adopt --include-vendored without --force exits 1 on edited" "$STATUS" "1"
+check_contains "adopt --include-vendored appends to vendored missing" "$OUT" \
+    "appended  missing  v-missing  $VOPT/v-missing"
+check_contains "adopt --include-vendored rewrites vendored stale" "$OUT" \
+    "rewritten  stale  v-stale  $VOPT/v-stale"
+check_contains "adopt --include-vendored refuses vendored edited" "$OUT" \
+    "refused  edited  v-edited  $VOPT/v-edited"
+check_contains "vendored missing now has the fenced block" \
+    "$(cat "$VOPT/v-missing/SKILL.md")" "add --skill 'v-missing'"
+check "vendored missing preserved every byte outside the fence" \
+    "$(strip_block "$VOPT/v-missing/SKILL.md" | md5sum)" \
+    "$(md5sum < "$VOPT.orig/v-missing/SKILL.md")"
+check "vendored stale preserved every byte outside the fence" \
+    "$(strip_block "$VOPT/v-stale/SKILL.md" | md5sum)" \
+    "$(strip_block "$VOPT.orig/v-stale/SKILL.md" | md5sum)"
+check "vendored edited stayed untouched without --force" \
+    "$(md5sum < "$VOPT/v-edited/SKILL.md")" \
+    "$(md5sum < "$VOPT.orig/v-edited/SKILL.md")"
+
+# --force rewrites the edited vendored block, preserving everything outside.
+run skills adopt --dir "$VOPT" --include-vendored --force
+check "adopt --include-vendored --force exits 0" "$STATUS" "0"
+check "vendored edited preserved every byte outside the fence" \
+    "$(strip_block "$VOPT/v-edited/SKILL.md" | md5sum)" \
+    "$(strip_block "$VOPT.orig/v-edited/SKILL.md" | md5sum)"
+
+# Audit and adopt are now clean and idempotent with --include-vendored.
+run skills audit --dir "$VOPT" --include-vendored --json
+check "audit --include-vendored is clean after adoption" "$STATUS" "0"
+check "audit --include-vendored reports all ok" \
+    "$(printf '%s\n' "$OUT" | python3 -c 'import json,sys; print(" ".join(o["skill"]+":"+o["state"] for o in map(json.loads, sys.stdin)))')" \
+    "v-edited:ok v-missing:ok v-stale:ok"
+run skills adopt --dir "$VOPT" --include-vendored --json
+check "second adopt --include-vendored exits 0" "$STATUS" "0"
+check "second adopt --include-vendored reports all unchanged" \
+    "$(printf '%s\n' "$OUT" | python3 -c 'import json,sys; print(" ".join(o["skill"]+":"+o["action"] for o in map(json.loads, sys.stdin)))')" \
+    "v-edited:unchanged v-missing:unchanged v-stale:unchanged"
+
 # ---------------------------------------------------- usage errors
 
 run skills
@@ -1088,6 +1176,8 @@ run skills template
 check "template with no subcommand is a usage error" "$STATUS" "2"
 run skills template nope
 check "an unknown template subcommand is refused" "$STATUS" "2"
+run skills template show --include-vendored
+check "--include-vendored on template is a usage error" "$STATUS" "2"
 run skills --nope
 check "an unknown skills flag is a usage error" "$STATUS" "2"
 
